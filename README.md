@@ -96,6 +96,7 @@ $ almanac index
 [{"description":"How to write a commit message.","name":"writing","source":{"file":"skills/writing/SKILL.md"}}]
 
 $ almanac docs
+  quickstart           Install almanac, create a library with one skill, and inspect it from the terminal.
   cli-reference        Complete command reference for the almanac skill aggregator
   composition          Declaring other libraries, name precedence, and skill requirements.
   curation             The manifest workflow: add, sync, update, drift, and the trust model.
@@ -213,6 +214,7 @@ Read `almanac docs composition` for the model.
 
 ## Documentation
 
+- [Quickstart](docs/quickstart.md): installing almanac, creating a library, writing a skill, and inspecting it with `list` and `show`
 - [What is Almanac?](docs/what-is-almanac.md): skill format, sources, design
 - [Curation and pinning](docs/curation.md): the manifest workflow and the trust model
 - [Composed libraries](docs/composition.md): declaring other libraries, precedence, requirements, and serving
