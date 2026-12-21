@@ -185,11 +185,11 @@ owner `cjohnhanson`, repository `almanac`, workflow `release.yml`, and
 no environment. Without it the tag publishes the crate and then fails
 at `uv publish`, and crates.io never releases the version it took.
 
-After both,
-bump the version in `Cargo.toml`, commit, tag `v<version>`, and push
-the tag. `.github/workflows/release.yml` builds and publishes from
-there. A `workflow_dispatch` run of that workflow rehearses every
-build and publishes nothing.
+After both, bump the version in `Cargo.toml`. In the same commit,
+update the versions in `README.md`'s Debian install commands to match.
+Tag `v<version>` and push the tag. `.github/workflows/release.yml`
+builds and publishes from there. A `workflow_dispatch` run of that
+workflow rehearses every build and publishes nothing.
 
 ## What not to commit
 
