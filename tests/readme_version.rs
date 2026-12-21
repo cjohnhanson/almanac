@@ -52,13 +52,18 @@ fn the_readme_pins_the_crate_version() {
 #[test]
 fn every_pin_is_read() {
     let text = "wget https://example.test/releases/download/v0.0.1/lmnc_0.0.1-1_amd64.deb\n\
-                sudo dpkg -i lmnc_0.0.2-1_amd64.deb";
+                sudo dpkg -i lmnc_0.0.2-1_amd64.deb\n\
+                Any lmnc_*.deb file installs the same way.\n\
+                The last release is lmnc_0.0.3.\n\
+                lmnc_0.0.4";
     assert_eq!(
         pins(text),
         vec![
             ("releases/download/v".to_string(), "0.0.1".to_string()),
             ("lmnc_".to_string(), "0.0.1".to_string()),
             ("lmnc_".to_string(), "0.0.2".to_string()),
+            ("lmnc_".to_string(), "0.0.3".to_string()),
+            ("lmnc_".to_string(), "0.0.4".to_string()),
         ]
     );
 }
