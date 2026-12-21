@@ -1,5 +1,5 @@
-# Cutting a release: bump the version in Cargo.toml, commit, tag, push
-# the tag. This runs from the tag.
+# Cutting a release: follow the steps under "Releases" in
+# CONTRIBUTING.md, then push the tag. This runs from the tag.
 #
 # The registry's trusted publishing cannot create a crate that does not
 # exist. The first publish of a name is a manual `cargo publish` with a

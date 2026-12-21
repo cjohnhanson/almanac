@@ -2,8 +2,8 @@
 //!
 //! The `.deb` instructions name a release by version. A release bumps
 //! `Cargo.toml` and nothing else updates the README, so the commands
-//! would keep downloading the previous release. This test fails the
-//! bump instead.
+//! would keep downloading the previous release. This test fails when
+//! the two versions differ.
 
 use std::fs;
 
@@ -45,18 +45,20 @@ fn the_readme_pins_the_crate_version() {
     assert!(
         stale.is_empty(),
         "{README} pins a version other than {VERSION} from Cargo.toml: {stale:?}. \
-         Update the install commands in {README} when the version changes."
+         Update the install commands in {README} to match."
     );
 }
 
 #[test]
-fn a_stale_pin_is_found() {
-    let text = "wget https://example.test/releases/download/v0.0.1/lmnc_0.0.1-1_amd64.deb";
+fn every_pin_is_read() {
+    let text = "wget https://example.test/releases/download/v0.0.1/lmnc_0.0.1-1_amd64.deb\n\
+                sudo dpkg -i lmnc_0.0.2-1_amd64.deb";
     assert_eq!(
         pins(text),
         vec![
             ("releases/download/v".to_string(), "0.0.1".to_string()),
             ("lmnc_".to_string(), "0.0.1".to_string()),
+            ("lmnc_".to_string(), "0.0.2".to_string()),
         ]
     );
 }
