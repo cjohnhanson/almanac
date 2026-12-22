@@ -173,6 +173,8 @@ pub fn add(dir: &Path, source: &str, opts: &AddOpts) -> Result<(), Error> {
         )));
     }
 
+    refuse_unmanaged_destination(&manifest.library_dir(dir)?.join(&name))?;
+
     // Hash the tree before anything is copied. hash_tree refuses a
     // symlink that leaves the skill, so an escaping link stops the add
     // rather than being staged first and refused afterwards.
@@ -205,6 +207,23 @@ pub fn add(dir: &Path, source: &str, opts: &AddOpts) -> Result<(), Error> {
     });
     manifest.save(dir)?;
     println!("added {name}");
+    Ok(())
+}
+
+/// Refuse an add whose destination already holds something.
+///
+/// `add` runs only for a name that is not in the manifest, so anything
+/// already at its directory is not almanac's: a handwritten skill, or
+/// the source itself when the add names a path inside the library.
+/// Vendoring removes the destination before it copies, so either one
+/// would be lost.
+fn refuse_unmanaged_destination(destination: &Path) -> Result<(), Error> {
+    if std::fs::symlink_metadata(destination).is_ok() {
+        return Err(Error::General(format!(
+            "can't add the skill: '{}' already exists and isn't managed by almanac. Move or rename it and run `almanac add` again.",
+            destination.display()
+        )));
+    }
     Ok(())
 }
 
@@ -609,5 +628,65 @@ fn read_for_diff(path: &Path) -> Vec<u8> {
             .unwrap_or_default(),
         Ok(m) if m.is_file() => std::fs::read(path).unwrap_or_default(),
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod add_destination_tests {
+    use super::*;
+
+    const HANDWRITTEN: &str = "---\nname: beta\ndescription: mine\n---\n\nMY OWN SKILL\n";
+
+    fn library(tag: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!("almanac-add-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init(&base, "skills").unwrap();
+        std::fs::create_dir_all(base.join("skills/beta")).unwrap();
+        std::fs::write(base.join("skills/beta/SKILL.md"), HANDWRITTEN).unwrap();
+        std::fs::write(base.join("skills/beta/reference.md"), "notes\n").unwrap();
+        base
+    }
+
+    fn accept() -> AddOpts {
+        AddOpts {
+            name: None,
+            path: None,
+            r#ref: None,
+            rev: None,
+            accept: true,
+        }
+    }
+
+    #[test]
+    fn add_refuses_an_unmanaged_skill_at_the_destination() {
+        let base = library("unmanaged");
+        let up = base.join("up/beta");
+        std::fs::create_dir_all(&up).unwrap();
+        std::fs::write(
+            up.join("SKILL.md"),
+            "---\nname: beta\ndescription: d\n---\n\nupstream\n",
+        )
+        .unwrap();
+
+        assert!(add(&base, "dev:up/beta", &accept()).is_err());
+        assert_eq!(
+            std::fs::read_to_string(base.join("skills/beta/SKILL.md")).unwrap(),
+            HANDWRITTEN
+        );
+        assert!(base.join("skills/beta/reference.md").is_file());
+        assert!(Manifest::load(&base).unwrap().entry("beta").is_none());
+    }
+
+    #[test]
+    fn add_refuses_a_skill_from_its_own_library_path() {
+        let base = library("self");
+
+        assert!(add(&base, "dev:skills/beta", &accept()).is_err());
+        assert_eq!(
+            std::fs::read_to_string(base.join("skills/beta/SKILL.md")).unwrap(),
+            HANDWRITTEN
+        );
+        assert!(base.join("skills/beta/reference.md").is_file());
     }
 }
