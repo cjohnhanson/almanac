@@ -304,6 +304,55 @@ fn a_dispatch_publishes_nothing() {
 }
 
 #[test]
+fn npm_publishes_with_the_workflow_identity() {
+    // npm takes the identity GitHub gives the job in place of a token.
+    // That needs `id-token: write`, npm 11.5.1 and Node 22.14. Node 24
+    // ships an npm that is new enough; Node 22 ships npm 10.
+    assert!(
+        !workflow().contains("NPM_TOKEN") && !workflow().contains("NODE_AUTH_TOKEN"),
+        "{WORKFLOW} hands npm a stored token"
+    );
+    for name in ["npm-ready", "publish-npm"] {
+        let lines = job(name);
+        for want in ["id-token: write", "node-version: \"24\""] {
+            assert!(
+                lines.iter().any(|l| l.trim() == want),
+                "job {name} has no `{want}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_registry_takes_the_version_before_npm_accepts_the_workflow() {
+    // npm is the last registry. A refusal there leaves the version
+    // taken on the two before it, so the check runs ahead of the first.
+    let needs = |name: &str| {
+        job(name)
+            .into_iter()
+            .find(|l| l.trim().starts_with("needs:"))
+            .unwrap_or_else(|| panic!("job {name} needs nothing"))
+    };
+    assert!(needs("publish-crate").contains("npm-ready"));
+    assert!(needs("npm-ready").contains("npm-packages"));
+
+    // The check publishes nothing, on a tag or on a dispatch.
+    let ready = job("npm-ready");
+    let publishes: Vec<_> = ready
+        .iter()
+        .filter(|l| l.trim().starts_with("npm publish "))
+        .collect();
+    assert!(!publishes.is_empty(), "npm-ready asks npm nothing");
+    for line in publishes {
+        assert!(line.contains(" --dry-run "), "npm-ready publishes: {line}");
+    }
+    assert!(
+        !ready.iter().any(|l| l.starts_with("    if:")),
+        "a dispatch skips npm-ready, so a rehearsal cannot find a refusal"
+    );
+}
+
+#[test]
 fn the_npm_publish_restores_the_execute_bit_first() {
     // actions/upload-artifact hands every downloaded file back at 644,
     // and npm packs the mode it finds on disk. The generator's chmod

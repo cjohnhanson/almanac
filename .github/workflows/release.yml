@@ -228,8 +228,10 @@ jobs:
             --clobber
 
   publish-crate:
-    # Every artifact, not only this one. See publish-npm.
-    needs: [build, wheels, sdist, npm-packages]
+    # Every artifact, not only this one. See publish-npm. npm-ready is
+    # here because npm publishes last: a refusal there leaves the
+    # version taken on crates.io and PyPI.
+    needs: [build, wheels, sdist, npm-packages, npm-ready]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -386,6 +388,51 @@ jobs:
           name: npm-packages
           path: npm
 
+  npm-ready:
+    # A dry run trades the job's identity for a publish token, as a
+    # publish does, and uploads nothing. npm refuses the trade when a
+    # package has no trusted publisher for this workflow, or an expired
+    # one. The trade does not show whether the trusted publisher may run
+    # `npm publish` or only `npm stage publish`.
+    needs: npm-packages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm
+      - name: Check that npm would accept each package
+        env:
+          # npm refuses a version it holds already. A dispatch can
+          # rehearse one; a tag must not carry one.
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+        run: |
+          echo "npm $(npm --version)"
+          failed=0
+          check() {
+            local d=$1 code=0
+            npm publish "$d" --dry-run --access public --loglevel verbose $FORCE >dry-run.log 2>&1 || code=$?
+            # A dry run exits 0 when npm refuses the trade, so the line
+            # npm logs on success is the only proof.
+            if [ "$code" -eq 0 ] && grep -q 'oidc Successfully retrieved and set token' dry-run.log; then
+              echo "accepted: $d"
+              return
+            fi
+            echo "::error::npm would refuse to publish $d"
+            grep -E '^npm (verbose oidc|error|warn)' dry-run.log || true
+            failed=1
+          }
+          for d in ./npm/lmnc-*; do check "$d"; done
+          check ./npm/lmnc
+          exit "$failed"
+
   publish-npm:
     # Last of the three registries; see publish-pypi. publish-crate
     # already waited for every build, so no registry takes a version
@@ -395,12 +442,15 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
+      # Trusted publishing. npm trades this identity for a short-lived
+      # token and adds provenance itself. npm 11.5.1 is the first
+      # version that does it, and Node 24 ships a later one.
       contents: read
       id-token: write
     steps:
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
       - uses: actions/download-artifact@v4
         with:
@@ -422,11 +472,9 @@ jobs:
       # npm/lmnc-darwin-arm64` cloned `github.com/npm/lmnc-darwin-arm64`
       # and failed on a key it has no reason to hold.
       - name: Publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          for d in ./npm/lmnc-*; do npm publish "$d" --access public --provenance; done
-          npm publish ./npm/lmnc --access public --provenance
+          for d in ./npm/lmnc-*; do npm publish "$d" --access public; done
+          npm publish ./npm/lmnc --access public
 
 
   debs:
