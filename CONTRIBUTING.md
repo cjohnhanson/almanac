@@ -185,7 +185,23 @@ owner `cjohnhanson`, repository `almanac`, workflow `release.yml`, and
 no environment. Without it the tag publishes the crate and then fails
 at `uv publish`, and crates.io never releases the version it took.
 
-After both,
+npm releases use trusted publishing. No npm token is stored in the
+repository. All five packages, `@cjohnhanson/lmnc` and its four platform
+packages, need a GitHub Actions trusted publisher. Set the owner to
+`cjohnhanson`, repository to `almanac`, and workflow to `release.yml`.
+Leave the environment empty and allow direct `npm publish`. The command
+`npm trust github <package> --file release.yml --repo
+cjohnhanson/almanac --allow-publish` adds one publisher. It needs npm
+11.15.0 or later, and the package must already exist on npm. npm drops a
+new publisher if it has no successful publish within 2 days. See the
+[npm documentation](https://docs.npmjs.com/trusted-publishers).
+
+The `npm-ready` job checks all five packages before any registry takes
+the version. It runs on tags and in a `workflow_dispatch` rehearsal. If
+npm refuses a package, crates.io and PyPI are not published. The check
+cannot see whether the publisher allows direct `npm publish`.
+
+After these steps,
 bump the version in `Cargo.toml`, commit, tag `v<version>`, and push
 the tag. `.github/workflows/release.yml` builds and publishes from
 there. A `workflow_dispatch` run of that workflow rehearses every
