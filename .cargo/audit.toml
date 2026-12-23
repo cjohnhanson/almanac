@@ -1,7 +1,14 @@
 # Read by `cargo audit`, which scripts/prepublish.sh runs with warnings
-# denied. Each entry names a finding that no permitted update removes.
+# denied. An entry is right when no update fixes the finding, or when
+# the update that fixes it is held back for a reason the entry states.
 [advisories]
 ignore = [
+    # rmcp, response bodies without a size limit. Only the Streamable
+    # HTTP clients are affected, and almanac builds only the server.
+    # 3.9.0 fixes it. The limit in Cargo.toml holds 3.9 back because of
+    # `skills/list`.
+    # Check: cargo tree --locked --target all -e features -i rmcp
+    "RUSTSEC-2026-0462",
     # chrono, unmaintained, no fixed version. rmcp 3.8 requires it.
     # Check: cargo tree -i chrono
     "RUSTSEC-2026-0543",
@@ -10,8 +17,8 @@ ignore = [
     "RUSTSEC-2026-0542",
     # heapless 0.8, unsound collections. faster-hex 0.10 uses heapless
     # only without its `alloc` feature, and gix-hash enables `alloc`, so
-    # no heapless code runs. The fixed heapless needs faster-hex 2, which
-    # needs gix 0.91 and Rust 1.95.
+    # no heapless code runs. Fixed only with gix 0.91, which needs Rust
+    # 1.95.
     # Check: cargo tree -e features -i faster-hex
     "RUSTSEC-2026-0574", # FindMutView::pop
     "RUSTSEC-2026-0575", # Spsc::peek
