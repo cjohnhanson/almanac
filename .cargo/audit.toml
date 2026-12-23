@@ -1,0 +1,25 @@
+# Read by `cargo audit`, which scripts/prepublish.sh runs with warnings
+# denied. Each entry names a finding that no permitted update removes.
+[advisories]
+ignore = [
+    # chrono, unmaintained, no fixed version. rmcp 3.8 requires it.
+    # Check: cargo tree -i chrono
+    "RUSTSEC-2026-0543",
+    # humantime, unmaintained, no fixed version. Only trycmd, a
+    # dev-dependency, uses it. Check: cargo tree -e normal -i humantime
+    "RUSTSEC-2026-0542",
+    # heapless 0.8, unsound collections. faster-hex 0.10 uses heapless
+    # only without its `alloc` feature, and gix-hash enables `alloc`, so
+    # no heapless code runs. The fixed heapless needs faster-hex 2, which
+    # needs gix 0.91 and Rust 1.95.
+    # Check: cargo tree -e features -i faster-hex
+    "RUSTSEC-2026-0574", # FindMutView::pop
+    "RUSTSEC-2026-0575", # Spsc::peek
+    "RUSTSEC-2026-0576", # IndexMap::truncate
+    "RUSTSEC-2026-0577", # a Drop that panics
+    "RUSTSEC-2026-0578", # SortedLinkedList::zeroize
+    "RUSTSEC-2026-0579", # Deque from TryFrom
+    "RUSTSEC-2026-0580", # the Treiber stack
+    "RUSTSEC-2026-0581", # Deque::make_contiguous
+    "RUSTSEC-2026-0582", # IndexMap::insert
+]

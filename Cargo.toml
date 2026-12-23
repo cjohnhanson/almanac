@@ -40,6 +40,7 @@ exclude = [
     "zettel.yml",
     ".gaff/",
     ".github/",
+    ".cargo/",
     ".agents/",
     "scripts/",
     # These run scripts/, which the line above drops.
@@ -95,7 +96,12 @@ mdstore = { git = "https://github.com/cjohnhanson/mdstore", rev = "9d75b12a8588e
 dirs = "6"
 thiserror = "2"
 sigpipe = "0.1.3"
-rmcp = { version = "3", features = ["server", "transport-io", "transport-streamable-http-server"] }
+# Below 3.9. From 3.9 rmcp refuses `skills/list` unless the server
+# declares the resources capability, and almanac serves skills without
+# it. `cargo install lmnc` without `--locked` takes the newest version
+# this line permits when cargo is older than 1.100, which ignores the
+# packaged Cargo.lock.
+rmcp = { version = ">=3.8, <3.9", features = ["server", "transport-io", "transport-streamable-http-server"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "signal", "net"] }
 axum = "0.8"
 sha2 = "0.11.0"
