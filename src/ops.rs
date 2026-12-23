@@ -26,6 +26,18 @@ impl From<VendorError> for Error {
     }
 }
 
+/// Take the library's write lock on the directory that holds the
+/// manifest. add, update and remove each hold it from the manifest
+/// load to the save, so a parallel run cannot save over an entry it
+/// never loaded. sync, which saves no manifest, holds it while it
+/// writes the skill directories. The operating system frees it when the
+/// guard drops or the process exits.
+fn lock(dir: &Path) -> Result<mdstore::confined::StoreLock, Error> {
+    mdstore::confined::StoreDir::open(dir)
+        .and_then(|store| store.lock())
+        .map_err(|e| Error::General(e.to_string()))
+}
+
 pub fn init(dir: &Path, library: &str) -> Result<(), Error> {
     if dir.join(crate::manifest::MANIFEST_NAME).exists() {
         return Err(Error::General("almanac.yml already exists".into()));
@@ -91,6 +103,7 @@ fn staged_inspect_path(
 }
 
 pub fn add(dir: &Path, source: &str, opts: &AddOpts) -> Result<(), Error> {
+    let _lock = lock(dir)?;
     let mut manifest = Manifest::load(dir)?;
 
     // Stage the skill tree.
@@ -228,6 +241,7 @@ fn refuse_unmanaged_destination(destination: &Path) -> Result<(), Error> {
 }
 
 pub fn sync(dir: &Path, check: bool) -> Result<(), Error> {
+    let _lock = lock(dir)?;
     let manifest = Manifest::load(dir)?;
     let library = manifest.library_dir(dir)?;
     let mut failures = 0;
@@ -309,6 +323,7 @@ pub fn sync(dir: &Path, check: bool) -> Result<(), Error> {
 }
 
 pub fn update(dir: &Path, names: &[String], yes: bool) -> Result<(), Error> {
+    let _lock = lock(dir)?;
     let mut manifest = Manifest::load(dir)?;
     let library = manifest.library_dir(dir)?;
     let selected: Vec<Entry> = manifest
@@ -373,6 +388,7 @@ pub fn update(dir: &Path, names: &[String], yes: bool) -> Result<(), Error> {
 }
 
 pub fn remove(dir: &Path, name: &str) -> Result<(), Error> {
+    let _lock = lock(dir)?;
     let mut manifest = Manifest::load(dir)?;
     if manifest.entry(name).is_none() {
         return Err(Error::General(format!("`{name}` is not in the manifest")));
@@ -688,5 +704,177 @@ mod add_destination_tests {
             HANDWRITTEN
         );
         assert!(base.join("skills/beta/reference.md").is_file());
+    }
+}
+
+#[cfg(test)]
+mod parallel_write_tests {
+    use super::*;
+
+    /// Two writers add skills to one library at once, as two processes
+    /// would. Without one lock around each load-change-save of the
+    /// manifest, a save based on a stale load drops the other writer's
+    /// entry.
+    #[test]
+    fn parallel_adds_lose_no_entry() {
+        let base = std::env::temp_dir().join(format!("almanac-parallel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init(&base, "skills").unwrap();
+        for w in 0..2 {
+            for i in 0..15 {
+                let up = base.join(format!("up/s{w}x{i}"));
+                std::fs::create_dir_all(&up).unwrap();
+                std::fs::write(
+                    up.join("SKILL.md"),
+                    format!("---\nname: s{w}x{i}\ndescription: d\n---\n\nbody\n"),
+                )
+                .unwrap();
+            }
+        }
+
+        let writers: Vec<_> = (0..2)
+            .map(|w| {
+                let base = base.clone();
+                std::thread::spawn(move || {
+                    for i in 0..15 {
+                        let opts = AddOpts {
+                            name: None,
+                            path: None,
+                            r#ref: None,
+                            rev: None,
+                            accept: true,
+                        };
+                        add(&base, &format!("dev:up/s{w}x{i}"), &opts).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+
+        assert_eq!(Manifest::load(&base).unwrap().skills.len(), 30);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// One writer removes 15 skills while another adds 15. The manifest
+    /// must end with exactly the 15 added.
+    #[test]
+    fn parallel_removes_and_adds_keep_the_manifest_whole() {
+        let base = std::env::temp_dir().join(format!("almanac-parallel-rm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        init(&base, "skills").unwrap();
+        let opts = || AddOpts {
+            name: None,
+            path: None,
+            r#ref: None,
+            rev: None,
+            accept: true,
+        };
+        for kind in ["old", "new"] {
+            for i in 0..15 {
+                let up = base.join(format!("up/{kind}{i}"));
+                std::fs::create_dir_all(&up).unwrap();
+                std::fs::write(
+                    up.join("SKILL.md"),
+                    format!("---\nname: {kind}{i}\ndescription: d\n---\n\nbody\n"),
+                )
+                .unwrap();
+            }
+        }
+        for i in 0..15 {
+            add(&base, &format!("dev:up/old{i}"), &opts()).unwrap();
+        }
+
+        let (b1, b2) = (base.clone(), base.clone());
+        let remover = std::thread::spawn(move || {
+            for i in 0..15 {
+                remove(&b1, &format!("old{i}")).unwrap();
+            }
+        });
+        let adder = std::thread::spawn(move || {
+            for i in 0..15 {
+                add(&b2, &format!("dev:up/new{i}"), &opts()).unwrap();
+            }
+        });
+        remover.join().unwrap();
+        adder.join().unwrap();
+
+        let mut names: Vec<String> = Manifest::load(&base)
+            .unwrap()
+            .skills
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        names.sort();
+        let mut want: Vec<String> = (0..15).map(|i| format!("new{i}")).collect();
+        want.sort();
+        assert_eq!(names, want);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Commit version `v` of one skill to `repo`, through gix.
+    fn commit_version(repo: &gix::Repository, v: u32) {
+        let text = format!("---\nname: remote-tips\ndescription: d\n---\n\nVersion {v}.\n");
+        crate::vendor::tests::commit(repo, &[("skill/SKILL.md", &text, false)], &format!("v{v}"));
+    }
+
+    /// update beside add: update loads the manifest, fetches, then
+    /// saves, so an add inside that window must survive the save.
+    #[test]
+    fn parallel_updates_and_adds_lose_no_entry() {
+        let base = std::env::temp_dir().join(format!("almanac-upd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let lib = base.join("lib");
+        let up = base.join("upstream");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::create_dir_all(&up).unwrap();
+        init(&lib, "skills").unwrap();
+        let upstream = gix::init(&up).unwrap();
+        commit_version(&upstream, 0);
+        let opts = |path: Option<String>| AddOpts {
+            name: None,
+            path,
+            r#ref: None,
+            rev: None,
+            accept: true,
+        };
+        add(
+            &lib,
+            &format!("git:file://{}", up.display()),
+            &opts(Some("skill".into())),
+        )
+        .unwrap();
+        for i in 0..40 {
+            let d = lib.join(format!("up/d{i}"));
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join("SKILL.md"),
+                format!("---\nname: d{i}\ndescription: d\n---\n\nbody\n"),
+            )
+            .unwrap();
+        }
+        drop(upstream);
+        let (l1, l2) = (lib.clone(), lib.clone());
+        let updater = std::thread::spawn(move || {
+            let upstream = gix::open(&up).unwrap();
+            for v in 1..11 {
+                commit_version(&upstream, v);
+                update(&l1, &["remote-tips".to_string()], true).unwrap();
+            }
+        });
+        let adder = std::thread::spawn(move || {
+            for i in 0..40 {
+                add(&l2, &format!("dev:up/d{i}"), &opts(None)).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        });
+        updater.join().unwrap();
+        adder.join().unwrap();
+        let n = Manifest::load(&lib).unwrap().skills.len();
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(n, 41, "the git skill and 40 dev skills");
     }
 }

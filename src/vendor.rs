@@ -461,7 +461,7 @@ pub mod tempdir {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -518,7 +518,12 @@ mod tests {
     }
 
     /// One commit with a nested tree and an executable, all through gix.
-    fn commit(repo: &gix::Repository, files: &[(&str, &str, bool)], msg: &str) -> gix::ObjectId {
+    /// A nested path must sit under `skill/`.
+    pub fn commit(
+        repo: &gix::Repository,
+        files: &[(&str, &str, bool)],
+        msg: &str,
+    ) -> gix::ObjectId {
         let mut top = Vec::new();
         let mut sub = Vec::new();
         for (path, text, exec) in files {

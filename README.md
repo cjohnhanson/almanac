@@ -42,7 +42,7 @@ npx @cjohnhanson/lmnc list
 
 almanac is written in Rust, so you need a [Rust
 installation](https://www.rust-lang.org/) to compile it. almanac
-compiles with Rust 1.88 or newer. A C compiler is needed as well, which
+compiles with Rust 1.89 or newer. A C compiler is needed as well, which
 `aws-lc-sys` uses for its cryptography.
 
 To build almanac:
