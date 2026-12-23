@@ -23,6 +23,13 @@ pub enum VendorError {
     BadSource(String),
     Hash(HashError),
     Io(String),
+    /// An entry of the source's git tree has a name no checkout may use.
+    EntryName {
+        entry: String,
+        reason: String,
+    },
+    /// An entry of the source's git tree uses a path that is taken.
+    EntryRepeated(String),
 }
 
 impl std::fmt::Display for VendorError {
@@ -35,6 +42,14 @@ impl std::fmt::Display for VendorError {
             ),
             Self::Hash(e) => write!(f, "{e}"),
             Self::Io(e) => write!(f, "{e}"),
+            Self::EntryName { entry, reason } => write!(
+                f,
+                "cannot use source because git does not permit entry {entry:?}; ask the source publisher to rename it: {reason}"
+            ),
+            Self::EntryRepeated(entry) => write!(
+                f,
+                "cannot use source because entry {entry:?} has the same path as another entry on this filesystem; ask the source publisher to rename or remove one"
+            ),
         }
     }
 }
@@ -142,8 +157,19 @@ fn fetch_into(
     Ok(())
 }
 
-/// Write the tree of `commit` under `into`: files with their mode,
-/// symlinks as symlinks. Submodule entries are skipped.
+/// The names gix's own checkout refuses. The `.git` protections are on
+/// for every platform, so a source gets one verdict everywhere. The
+/// Windows file name rules refuse names that are valid elsewhere, so
+/// they apply only on Windows.
+const ENTRY_NAMES: gix::validate::path::component::Options =
+    gix::validate::path::component::Options {
+        protect_windows: cfg!(windows),
+        protect_hfs: true,
+        protect_ntfs: true,
+    };
+
+/// Write the tree of `commit` under `into`, an empty directory: files
+/// with their mode, symlinks as symlinks. Submodule entries are skipped.
 fn write_tree(
     repo: &gix::Repository,
     commit: gix::ObjectId,
@@ -151,26 +177,47 @@ fn write_tree(
 ) -> Result<(), VendorError> {
     let commit = repo.find_commit(commit).map_err(|e| gix_err("commit", e))?;
     let tree = commit.tree().map_err(|e| gix_err("tree", e))?;
-    write_tree_at(repo, &tree, into)
+    write_tree_at(repo, &tree, into, "")
 }
 
+/// `parent` is the path of `tree` in the source, for the errors.
+///
+/// Every file, directory and symlink is created only where nothing
+/// exists yet. So each directory written into is one this function
+/// made, and never a symlink or a directory an earlier entry named.
 fn write_tree_at(
     repo: &gix::Repository,
     tree: &gix::Tree<'_>,
     into: &Path,
+    parent: &str,
 ) -> Result<(), VendorError> {
-    let io = |e: std::io::Error| VendorError::Io(e.to_string());
-    std::fs::create_dir_all(into).map_err(io)?;
+    use std::io::Write as _;
+
     for entry in tree.iter() {
         let entry = entry.map_err(|e| gix_err("tree entry", e))?;
-        let name = gix::path::from_bstr(entry.filename()).into_owned();
-        let target = into.join(&name);
         let mode = entry.mode();
+        let source_path = format!("{parent}{}", entry.filename().to_str_lossy());
+        gix::validate::path::component(
+            entry.filename(),
+            mode.is_link()
+                .then_some(gix::validate::path::component::Mode::Symlink),
+            ENTRY_NAMES,
+        )
+        .map_err(|e| VendorError::EntryName {
+            entry: source_path.clone(),
+            reason: e.to_string(),
+        })?;
+        let io = |e: std::io::Error| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => VendorError::EntryRepeated(source_path.clone()),
+            _ => VendorError::Io(e.to_string()),
+        };
+        let target = into.join(gix::path::from_bstr(entry.filename()));
         if mode.is_tree() {
             let sub = repo
                 .find_tree(entry.oid().to_owned())
                 .map_err(|e| gix_err("subtree", e))?;
-            write_tree_at(repo, &sub, &target)?;
+            std::fs::create_dir(&target).map_err(io)?;
+            write_tree_at(repo, &sub, &target, &format!("{source_path}/"))?;
         } else if mode.is_link() {
             let blob = repo
                 .find_blob(entry.oid().to_owned())
@@ -179,12 +226,16 @@ fn write_tree_at(
             #[cfg(unix)]
             std::os::unix::fs::symlink(&dest, &target).map_err(io)?;
             #[cfg(not(unix))]
-            std::fs::write(&target, &blob.data).map_err(io)?;
+            std::fs::File::create_new(&target)
+                .and_then(|mut f| f.write_all(&blob.data))
+                .map_err(io)?;
         } else if mode.is_blob() {
             let blob = repo
                 .find_blob(entry.oid().to_owned())
                 .map_err(|e| gix_err("blob", e))?;
-            std::fs::write(&target, &blob.data).map_err(io)?;
+            std::fs::File::create_new(&target)
+                .and_then(|mut f| f.write_all(&blob.data))
+                .map_err(io)?;
             #[cfg(unix)]
             if mode.is_executable() {
                 use std::os::unix::fs::PermissionsExt as _;
