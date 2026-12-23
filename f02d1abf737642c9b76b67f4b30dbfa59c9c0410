@@ -1,0 +1,5 @@
+signoff[review-tests] PASS f02d1abf7376 not applicable: diff adds only the .tisket issue file vf41, no source or test file changed
+signoff[review-docs] PASS f02d1abf7376 checked ops.rs lines 35 and 41 and the lock callers against main d15ac8e and confined.rs line 238 against mdstore main f88a699; tisket check reports no problem
+signoff[review-code] PASS f02d1abf7376 not applicable: no source, build or CI file in the diff, only one issue markdown file
+signoff[review-deps] PASS f02d1abf7376 not applicable: no manifest or lockfile change in the diff
+signoff[review-usability] PASS f02d1abf7376 both acceptance lines describe a concurrent test a stranger can write and observe; no process wording, employer name, home path or assistant credit in diff or commit
