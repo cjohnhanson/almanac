@@ -12,12 +12,11 @@ $ mv upstream ..
 
 $ git -C ../upstream init -q -b main
 
-$ git -C ../upstream add .
+$ git -C ../upstream add skills/writing/SKILL.md
 
 $ git -C ../upstream commit -q -m "Add the writing skill"
 
-$ almanac init
-initialized almanac.yml (library: skills)
-
 ```
-
+```text {filename="project.txt"}
+Existing project file.
+```

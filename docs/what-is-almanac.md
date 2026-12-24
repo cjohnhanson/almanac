@@ -1,76 +1,105 @@
 <!-- metadata
-title: "What is Almanac?"
-description: "Agent skill aggregation from pluggable sources"
+title: What is almanac?
+description: Understand skill discovery, revision pins, and which library supplies a name.
 type: explanation
 -->
 
-# What is Almanac?
+# What is almanac?
 
-Almanac indexes agent skills so agents can find them and load them. A
-skill is a directory with a SKILL.md file. The YAML frontmatter
-declares a name and a description. The body holds the instructions.
+A skill is a folder with a `SKILL.md` file. Its frontmatter names and
+describes the skill; its body gives an agent instructions. A library
+groups these folders under an `almanac.yml` manifest.
 
-Almanac implements the agentskills.io specification for SKILL.md
-parsing and frontmatter. An agent reads the list of names and
-descriptions at session start. It loads the full content later with
-`almanac show <name>`.
+Almanac manages that collection. It lists skills, retrieves their
+instructions, and records the origin of copies installed from upstream
+repositories. You can write your own skills in the same library without
+adding manifest entries for them.
 
-## Where skills come from
+## Discovery belongs to the agent
 
-Almanac reads skills from directories on disk. The main directory is
-the curated library that `almanac.yml` governs. Read `almanac docs
-curation` for the manifest workflow.
+Putting a skill in a library does not, by itself, make an agent use it.
+Claude Code and Codex discover skills in their documented directories.
+A library placed there gives the agent ordinary skill files.
+[Use your first skill](getting-started.md) follows that path.
 
-`list`, `show`, and `index` read more directories with `--source`.
-Each `--source` flag adds one directory. With `--source`, almanac does
-not walk up to find a library: it reads the `--root` directory, or the
-working directory, as it is. Nothing is compiled into the binary.
+An agent can also retrieve instructions through `almanac show` or an
+MCP client. A host can supply `almanac index --md` as context, then let
+the agent request a skill by name. Almanac does not decide when that
+context is loaded or when the agent follows the instructions.
 
-A library can also declare other libraries in `stores.yml`, under local
-aliases. The nearer library wins a skill name: this library first, then
-each declared library in declaration order. A skill declares the skills
-it needs in a `requires:` frontmatter key, and an entry can name another
-library with `alias:name`. Read `almanac docs composition` for the
-model.
+These routes answer different needs. Native discovery puts the files
+where an agent already looks. Retrieval lets an agent read a combined
+library without installing each skill in its own discovery directory.
 
-Almanac vendors skills into the library from three kinds of source:
+## Vendoring and composition
 
-- `github:owner/repo`: a GitHub repository, pinned to a commit and a
-  content hash.
-- `git:<url>`: any git server over http, https, or git://, or a local
-  repository, pinned the same way.
-- `dev:<path>`: a local snapshot of a skill you develop alongside.
+Vendoring copies a selected skill into your library. The manifest
+records its source and content hash, plus its commit for Git sources.
+Committing both the manifest and copied files gives a fresh project
+clone the same installed skills. The copy does not require upstream
+access merely to be read or checked.
 
-## How agents use it
+Composition declares whole libraries in `stores.yml`. Their skills
+remain in their own directories or caches. A Git declaration reads
+objects from a bare cache after an explicit `store sync`; it does not
+create skill files for native agent discovery.
 
-Print a markdown index and inject it into agent context at session
-start. In a library with two skills:
+A fixed Git revision makes a declaration reproducible. Omitting the
+revision follows the default branch at synchronization. A fixed outer
+library does not fix a nested library whose own declaration follows a
+moving branch.
 
-```console
-$ almanac index --md --max-bytes 4096
-Available skills (show with `almanac show <name>`):
-- **reviewing** — How to review a pull request.
-- **writing** — How to write a commit message.
+Libraries read their declared dependencies, not the libraries that
+depend on them. A personal library can depend on a team library without
+exposing its own skills to that team. Shared declarations must use
+locations another clone can reach.
 
-```
+## What a pin protects
 
-The agent then loads one skill with `almanac show <name>`, or it reads
-the SKILL.md file directly. A context-lifecycle tool such as
-[gaff](https://github.com/cjohnhanson/gaff) can inject the index into a
-session on a cadence.
+A Git commit identifies the upstream version. The content hash detects
+changes to the installed tree. Together they help reproduce reviewed
+content and detect accidental edits or upstream movement.
+Changing `rev` by hand does not replace installed files; synchronization
+checks the content hash, so it can still report `ok`.
 
-## SKILL.md format
+They do not establish that instructions are trustworthy. A malicious
+instruction can be pinned as faithfully as a useful one. Someone who
+changes both the manifest and its files can replace the content and
+its expected hash together.
 
-Each skill lives in its own directory with a `SKILL.md` entry point:
+The scan reports recognizable patterns for review. Its findings do not
+block acceptance, and an absence of findings does not certify a skill.
+The [scan reference](reference.md#scan-findings) states its scope and known misses.
 
-```text
-my-skill/
-├── SKILL.md           # Required. Instructions with YAML frontmatter.
-└── ...                # Supporting files. The agent reads them on demand.
-```
+A `dev:` entry has a snapshot hash but no commit. Changes to the source
+folder do not change the installed copy. Its drift state describes that
+copy, not whether upstream development has advanced.
 
-The agentskills.io spec requires `name` and `description` in the
-frontmatter. The `name` uses lowercase letters, digits, and hyphens, it
-matches the directory name, and it is 64 characters or shorter. `list`,
-`show`, and `index` use the directory name when `name` is absent.
-`almanac add` requires `name`, and refuses a SKILL.md without it.
+Restoration and updating replace installed files. An update preview
+shows what upstream supplied at preview time. `update --yes` resolves
+upstream again. The [update guide](how-to-update-a-skill.md) installs the
+reviewed commit with `remove` and `add --rev`, and covers recovery if
+installation fails or you reject the version.
+
+## Which library wins a name
+
+Names identify skills across a composed library. Resolution visits this
+library first, then direct declarations in their written order, then
+their dependencies breadth first. With declarations `a` and `b`, and
+`a` declaring `c`, the order is this library, `a`, `b`, `a/c`.
+
+The first occurrence wins in `list`, `index`, and MCP. The losing copy
+remains where it was. `check` reports duplicate names even when the
+override was intentional.
+
+CLI `show` has a discrepancy: it searches the local library, declared
+`path:` libraries, and `--source` directories before Git-backed libraries.
+A local copy can therefore differ from the winner
+in the index. Avoid duplicate names when clients must retrieve the same
+instructions through both routes.
+
+A `requires:` entry describes a dependency that `check` can verify.
+A bare name refers to the skill's own library. A declared alias permits
+`alias:name`; an undeclared prefix remains part of a plain name.
+These requirements neither install skills nor cause an agent to load
+them. See the [file reference](reference.md#skillmd) for their format.
