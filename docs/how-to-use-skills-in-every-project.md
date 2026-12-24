@@ -62,7 +62,7 @@ Reply with "Subject: " followed by one imperative commit subject for the request
 
 ```
 
-The config path in the first line belongs to your account's home directory.
+The config path in the line starting with `root_store:` belongs to your account's home directory.
 Use `--home` to address this library explicitly from a project with its own manifest.
 Writes outside a library require `--home`; setting a root does not make implicit writes use it.
 

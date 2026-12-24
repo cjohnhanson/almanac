@@ -6,8 +6,12 @@ type: how-to
 
 # Review and install a skill
 
-You need almanac, an upstream repository, its branch, and the skill's path within it.
+This installs into one project; for all projects, use [Use skills in every project](how-to-use-skills-in-every-project.md).
+You need almanac, an upstream repository, and its branch.
+If `SKILL.md` is at the repository's top level, omit `--path` from both `add` commands; otherwise, use the skill's path within the repository.
 The example uses an existing clone at `../upstream`, branch `main`, with `skills/writing`.
+This relative path works only beside `almanac.yml` on a machine with that clone.
+For a project other people clone, use a source address they can reach.
 For a public repository, use `git:` before its HTTPS URL, or `github:cjohnhanson/gaff` with path `skills/gaff`.
 Use `.claude/skills` for Claude Code or `.agents/skills` for Codex; the example uses Claude Code.
 If the name is already installed, use [Update a skill](how-to-update-a-skill.md).
@@ -16,7 +20,10 @@ If an unmanaged folder owns the name, choose another skill; `add` refuses to ove
 ## 1. Prepare the project
 
 Work beside `almanac.yml`.
-If `library` names another directory, move its skill folders into the agent's folder without replacing existing names.
+If `library` names another directory, check the agent's folder for matching skill names before moving any folders or changing `library`.
+If a hand-written skill has the same name as a managed skill, rename its folder and the `name` in its `SKILL.md`, or save it elsewhere.
+Otherwise, almanac treats the hand-written folder as managed: `sync --check` reports drift, and `sync` overwrites it without a question.
+Then move the library's skill folders into the agent's folder without replacing existing names.
 After moving the folders, set `library` to the agent folder in `almanac.yml`.
 If it does not exist, initialize it:
 
@@ -48,7 +55,10 @@ Write the subject line in the imperative mood.
 ```
 
 Record the full fetched commit. Read the staged `SKILL.md` and every supporting file, including scripts and referenced instructions.
-Require an unquoted `name` matching the intended folder before accepting.
+almanac names the installed folder from `name`.
+Check that `name` is unquoted and contains 1 to 64 lowercase letters, digits, or single hyphens, with no hyphen first or last.
+If it does not, do not install the skill.
+Editing the staging copy has no effect: the next `add` fetches from the source again.
 The staging directory is outside the agent's skill folder.
 Exit 1 here means nothing was installed; `clean` means the scan found no patterns, not that the skill is safe.
 
