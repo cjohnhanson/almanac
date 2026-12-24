@@ -1,0 +1,5 @@
+signoff[review-docs] PASS 93098da compared removed text with replacements, checked actionable claims against source, reproduced isolated commands, and verified 28 local links.
+signoff[review-usability] PASS 93098da ran cold help, first-skill discovery, JSON output, and seven refusal cases, then checked guide workflows against implementation.
+signoff[review-tests] PASS 93098da mapped changed examples to tests and inspected fixtures and assertions, relying on the supplied 25/25 results without builds or mutations.
+signoff[review-code] PASS 93098da inspected neighboring code and changed instructions; no production-code changes, hidden executable mechanisms, or added lint suppressions appeared.
+signoff[review-deps] PASS 93098da checked unchanged manifests, lockfile, licences, spawn safeguards, and installation prerequisites; cargo audit remained unrun under your restriction.
