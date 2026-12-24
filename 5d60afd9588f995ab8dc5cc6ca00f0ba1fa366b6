@@ -1,0 +1,5 @@
+signoff[review-docs] PASS 5d60afd swept prose, links, source claims and removed material; both requested walkthroughs passed, with minor sentence-length breaches.
+signoff[review-usability] PASS 5d60afd ran help, malformed commands, missing-name/root cases, collision-safe migration and top-level installation with the supplied binary.
+signoff[review-tests] PASS 5d60afd mapped new examples to assertions, checked fixture isolation and replacement coverage, and accepted the supplied 25/25 passing results.
+signoff[review-code] PASS 5d60afd checked the changed listing helper against neighboring tests and traced documented operations through unchanged source.
+signoff[review-deps] PASS 5d60afd confirmed unchanged dependencies, inspected licences and subprocess paths, and checked installation instructions against packaging; no advisory audit or fresh installation ran.
