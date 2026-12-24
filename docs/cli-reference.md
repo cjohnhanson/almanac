@@ -6,8 +6,8 @@ type: reference
 
 # Almanac CLI reference
 
-Every visible command, with its `--help` output, followed by the rule
-that picks the library a command acts on.
+Command syntax and options, as printed by `--help`.
+See [Files, output, and messages](reference.md) for library selection and file formats.
 
 <!-- Begin generated CLI help: cargo test --test docs -->
 
@@ -705,33 +705,3 @@ Options:
 ```
 
 <!-- End generated CLI help -->
-
-## Root resolution
-
-Without `--root`, a command finds its library by one rule: the nearest
-`almanac.yml` at or above the working directory wins. The walk requires
-a regular file. It stops at the first directory the invoking user does
-not own, so a marker planted in a shared ancestor captures nothing.
-
-With no library found, a read falls back to the root library set in
-`~/.config/almanac/config.yml`, and it says so on stderr. A write never
-falls back. It fails and names `--home`.
-
-The writes are `add`, `sync` (with or without `--check`), `update`, `remove`, `store sync`, and
-`serve`. `serve` changes nothing, but a served library must never rest
-on a fallback its clients cannot see, so it resolves as a write. The
-reads are `list`, `show`, `index`, `status`, `check`, and `store list`.
-
-No environment variable takes part in the resolution. The config path
-is fixed, and the home directory comes from the passwd database rather
-than from `$HOME`. A repository can set either channel, and neither one
-decides where a command writes.
-
-A write prints its resolved target on stderr unless the target is the
-working directory's own library or `--root` named it. A read prints its
-source when the walk found a library above the working directory, or
-when it fell back to the root library.
-
-`init`, `prime`, `docs`, and `store root` resolve no library. Neither
-do `list`, `show`, and `index` when `--source` names a directory: they
-read the `--root` directory, or the working directory, as it is.

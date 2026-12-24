@@ -26,6 +26,14 @@ fn pages() -> Vec<String> {
     slugs
 }
 
+/// Whether a listing has a line for the page `slug`. A slug can be part
+/// of another one, so the whole first word counts.
+fn lists(listing: &str, slug: &str) -> bool {
+    listing
+        .lines()
+        .any(|line| line.split_whitespace().next() == Some(slug))
+}
+
 fn docs(args: &[&str]) -> (String, i32) {
     let out = Command::new(BIN)
         .arg("docs")
@@ -48,7 +56,7 @@ fn the_listing_names_every_page() {
     assert_eq!(code, 0, "{listing}");
     for slug in pages() {
         assert!(
-            listing.contains(&slug),
+            lists(&listing, &slug),
             "the listing omits {slug}:\n{listing}"
         );
     }
@@ -98,13 +106,13 @@ fn search_lists_the_pages_that_carry_the_word_and_no_other() {
     let (text, code) = docs(&["search", &word]);
     assert_eq!(code, 0, "search for {word}: {text}");
     assert!(
-        text.contains(&only),
+        lists(&text, &only),
         "search for {word} omits {only}:\n{text}"
     );
     for slug in &slugs {
         if slug != &only {
             assert!(
-                !text.contains(slug.as_str()),
+                !lists(&text, slug),
                 "search for {word} lists {slug}, which does not carry it:\n{text}"
             );
         }
@@ -124,7 +132,7 @@ fn an_unknown_page_is_refused_with_the_listing() {
     );
     for slug in pages() {
         assert!(
-            text.contains(&slug),
+            lists(&text, &slug),
             "the refusal should list {slug}: {text}"
         );
     }
